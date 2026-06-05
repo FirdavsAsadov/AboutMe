@@ -1,0 +1,55 @@
+name: Deploy notifications (Telegram)
+
+# Sends a Telegram message when a deploy starts and when the site goes live.
+# Requires two repository secrets:
+#   TELEGRAM_BOT_TOKEN  — token from @BotFather
+#   TELEGRAM_CHAT_ID    — id of the chat/group/channel the bot posts to
+#
+# These run on GitHub's servers, so they work without your machine being on.
+
+on:
+  push:
+    branches: [main]
+  deployment_status:
+
+jobs:
+  # 1) Fires right after you push to main
+  notify-start:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Notify — deploy started
+        env:
+          TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+          MSG: ${{ github.event.head_commit.message }}
+          WHO: ${{ github.actor }}
+        run: |
+          [ -z "$TOKEN" ] && { echo "No TELEGRAM_BOT_TOKEN secret set — skipping."; exit 0; }
+          TEXT="🚀 Deploy boshlandi
+          📝 ${MSG}
+          👤 ${WHO}
+          ⏳ Taxminan 1–2 daqiqada jonli bo'ladi."
+          curl -s -X POST "https://api.telegram.org/bot${TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${CHAT}" \
+            --data-urlencode "text=${TEXT}" \
+            -o /dev/null -w "Telegram HTTP %{http_code}\n"
+
+  # 2) Fires when the GitHub Pages deployment finishes successfully
+  notify-live:
+    if: github.event_name == 'deployment_status' && github.event.deployment_status.state == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Notify — deployed and live
+        env:
+          TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+          URL: ${{ github.event.deployment_status.environment_url }}
+        run: |
+          [ -z "$TOKEN" ] && { echo "No TELEGRAM_BOT_TOKEN secret set — skipping."; exit 0; }
+          TEXT="✅ Deploy tugadi — sayt jonli!
+          🔗 ${URL}"
+          curl -s -X POST "https://api.telegram.org/bot${TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${CHAT}" \
+            --data-urlencode "text=${TEXT}" \
+            -o /dev/null -w "Telegram HTTP %{http_code}\n"
